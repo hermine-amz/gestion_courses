@@ -1,4 +1,4 @@
-# Gestion Courses
+# ShopTrack — Gestion Courses
 
 Application Flutter de **gestion des courses et du budget**, reliée à des **boutiques de proximité**.
 L'utilisateur prépare sa liste de courses, suit son portefeuille et son budget mensuel, trouve les boutiques autour de lui sur une carte et passe commande. Les commerçants gèrent leurs produits et leurs commandes depuis un tableau de bord dédié.
