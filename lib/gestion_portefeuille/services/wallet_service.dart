@@ -210,7 +210,7 @@ class WalletService {
           await _portefeuilleService.getOrCreatePortefeuille(userId);
 
       for (var doc in snapshot.docs) {
-        final transaction = my_models.Transaction.fromMap(doc.data()!, doc.id);
+        final transaction = my_models.Transaction.fromMap(doc.data(), doc.id);
         double amount = transaction.amount;
 
         // Convertir si devise différente

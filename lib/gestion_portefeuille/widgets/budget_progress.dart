@@ -138,7 +138,7 @@ class BudgetProgress extends StatelessWidget {
             ),
             child: LayoutBuilder(builder: (context, constraints) {
               final width = constraints.maxWidth;
-              final clampedPct = (percentage / 100).clamp(0.0, 1.0) as double;
+              final clampedPct = (percentage / 100).clamp(0.0, 1.0).toDouble();
               final marker80Left = (width * 0.8).clamp(0.0, width);
               final marker100Left = (width * 1.0).clamp(0.0, width);
 

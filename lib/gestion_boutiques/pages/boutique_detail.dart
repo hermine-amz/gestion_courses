@@ -237,14 +237,6 @@ class _BoutiqueDetailScreenState extends State<BoutiqueDetailScreen> {
     }
   }
 
-  String _getImageType(String url) {
-    if (url.startsWith('firestore:')) return 'Firestore Reference';
-    if (url.startsWith('data:image/')) return 'Base64 Image';
-    if (url.startsWith('http')) return 'Network URL';
-    if (url.isEmpty) return 'Empty';
-    return 'Unknown';
-  }
-
   int min(int a, int b) => a < b ? a : b;
 
   List<Product> _getFilteredProducts() {
@@ -1323,7 +1315,7 @@ class _BoutiqueDetailScreenState extends State<BoutiqueDetailScreen> {
                 color: const Color(0xFFEFE9E0),
                 child: isBase64Image
                     ? Image.memory(
-                        imageBytes!,
+                        imageBytes,
                         fit: BoxFit.cover,
                         width: double.infinity,
                         height: double.infinity,
@@ -1465,7 +1457,7 @@ class _BoutiqueDetailScreenState extends State<BoutiqueDetailScreen> {
             child: isBase64Image
                 ? ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: Image.memory(imageBytes!, fit: BoxFit.cover),
+                    child: Image.memory(imageBytes, fit: BoxFit.cover),
                   )
                 : isNetworkImage
                     ? ClipRRect(

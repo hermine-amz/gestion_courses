@@ -26,7 +26,6 @@ class _OrderScreenState extends State<OrderScreen> {
   static const Color highPriorityColor = Color(0xFFEF4444);
   static const Color mediumPriorityColor = Color(0xFFF59E0B);
   static const Color lowPriorityColor = Color(0xFF10B981);
-  static const Color backgroundColor = Color(0xFFEFE9E0);
   static const Color warningColor = Color(0xFFF59E0B);
   static const Color errorColor = Color(0xFFEF4444);
   static const Color successColor = Color(0xFF10B981);
@@ -366,7 +365,6 @@ class _OrderScreenState extends State<OrderScreen> {
       return true;
     }
 
-    final productWords = cleanProduct.split(RegExp(r'[\s\-_]+'));
     final courseWords = cleanCourse.split(RegExp(r'[\s\-_]+'));
 
     bool allCourseWordsInProduct = true;
@@ -911,8 +909,6 @@ class _OrderScreenState extends State<OrderScreen> {
     final products =
         (boutique['products'] as List).cast<Map<String, dynamic>>();
     final product = products.firstWhere((p) => p['id'] == productId);
-    final isEssential = product['isEssential'] as bool? ?? false;
-
     setState(() {
       if (!_selectedProductsByBoutique.containsKey(boutiqueId)) {
         _selectedProductsByBoutique[boutiqueId] = {};
@@ -1062,10 +1058,6 @@ class _OrderScreenState extends State<OrderScreen> {
       default:
         return Colors.grey;
     }
-  }
-
-  bool _isBudgetTight(double total) {
-    return total > _userBalance * 0.8 || _userBalance - total < 5000;
   }
 
   Widget _buildPriorityDetailRow(String label, double amount, Color color) {

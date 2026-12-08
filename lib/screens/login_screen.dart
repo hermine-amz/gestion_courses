@@ -64,6 +64,82 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  // Envoie un e-mail de réinitialisation du mot de passe (Firebase Auth)
+  Future<void> _forgotPassword() async {
+    final emailController =
+        TextEditingController(text: _emailController.text.trim());
+    final email = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Mot de passe oublié'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Saisissez votre e-mail : vous recevrez un lien pour choisir un nouveau mot de passe.',
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: emailController,
+              keyboardType: TextInputType.emailAddress,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Email',
+                prefixIcon: Icon(Icons.email_outlined),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, emailController.text.trim()),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.tropicalTeal,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Envoyer le lien'),
+          ),
+        ],
+      ),
+    );
+    emailController.dispose();
+    if (email == null || !mounted) return;
+
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Veuillez entrer un email valide')),
+      );
+      return;
+    }
+
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Lien de réinitialisation envoyé à $email'),
+          backgroundColor: AppColors.tropicalTeal,
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.code == 'invalid-email'
+              ? 'Email invalide'
+              : "Impossible d'envoyer le lien : ${e.message}"),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
   String _getErrorMessage(FirebaseAuthException error) {
     switch (error.code) {
       case 'user-not-found':
@@ -271,9 +347,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton(
-                          onPressed: () {
-                            // TODO: Implémenter la réinitialisation du mot de passe
-                          },
+                          onPressed: _isLoading ? null : _forgotPassword,
                           child: Text(
                             'Mot de passe oublié?',
                             style: TextStyle(color: AppColors.tropicalTeal),

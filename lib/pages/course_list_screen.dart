@@ -18,6 +18,7 @@ class _CourseListScreenState extends State<CourseListScreen> {
   final PortefeuilleService _portefeuilleService = PortefeuilleService();
   String _sortBy = 'priority';
   bool _descending = true; // Par défaut: haute priorité d'abord
+  bool _onlyEssential = false; // Filtre : seulement les articles essentiels
   String _selectedMonthKey = _currentMonthKey();
   bool _selectionMode = false;
   final Set<String> _selectedCourseIds = <String>{};
@@ -347,6 +348,7 @@ class _CourseListScreenState extends State<CourseListScreen> {
           }
           final courses = allCourses
               .where((course) => course.monthKey == _selectedMonthKey)
+              .where((course) => !_onlyEssential || course.isEssential)
               .toList();
 
           switch (_sortBy) {
@@ -476,7 +478,7 @@ class _CourseListScreenState extends State<CourseListScreen> {
                 setState(() => _descending = !_descending);
                 break;
               case 'show_essential':
-                // TODO: Filtrer pour montrer seulement les essentiels
+                setState(() => _onlyEssential = !_onlyEssential);
                 break;
             }
           },
@@ -569,6 +571,27 @@ class _CourseListScreenState extends State<CourseListScreen> {
                   ),
                   const SizedBox(width: 12),
                   Text(_descending ? 'Ordre décroissant' : 'Ordre croissant'),
+                ],
+              ),
+            ),
+            const PopupMenuDivider(),
+            PopupMenuItem(
+              value: 'show_essential',
+              child: Row(
+                children: [
+                  Icon(
+                    _onlyEssential ? Icons.star : Icons.star_border,
+                    color: _onlyEssential ? primaryColor : Colors.grey,
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    _onlyEssential
+                        ? 'Afficher toutes les courses'
+                        : 'Seulement les essentiels',
+                    style: TextStyle(
+                      color: _onlyEssential ? primaryColor : null,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -697,7 +720,9 @@ class _CourseListScreenState extends State<CourseListScreen> {
             ),
             const SizedBox(height: 20),
             Text(
-              'Aucune course pour ${_formatMonthKey(_selectedMonthKey)}',
+              _onlyEssential
+                  ? 'Aucune course essentielle pour ${_formatMonthKey(_selectedMonthKey)}'
+                  : 'Aucune course pour ${_formatMonthKey(_selectedMonthKey)}',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 20,
@@ -705,8 +730,10 @@ class _CourseListScreenState extends State<CourseListScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            const Text(
-              'Ajoute les courses de ce mois pour mieux suivre ton budget mensuel.',
+            Text(
+              _onlyEssential
+                  ? 'Désactive le filtre « Seulement les essentiels » pour voir toutes les courses.'
+                  : 'Ajoute les courses de ce mois pour mieux suivre ton budget mensuel.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.grey, fontSize: 15),
             ),
@@ -878,7 +905,6 @@ class _CourseListScreenState extends State<CourseListScreen> {
 
   // Construire les actions de sélection
   Widget _buildSelectionActions(List<Course> courses) {
-    final selectedTotal = _calculateSelectedTotal(courses);
     final selectedCount = _selectedCourseIds.length;
     final doneCoursesCount =
         courses.where((c) => c.status == CourseStatus.done).length;
@@ -916,11 +942,11 @@ class _CourseListScreenState extends State<CourseListScreen> {
                     ),
                     if (selectedCount > 0)
                       Text(
-                        '$selectedCount sur ${courses.length - doneCoursesCount} sélectionnable(s)',
+                        'Total : ${_calculateSelectedTotal(courses).toStringAsFixed(0)} FCFA',
                         style: TextStyle(
-                          color: textPrimary,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
+                          color: primaryColor,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
                         ),
                       ),
                   ],

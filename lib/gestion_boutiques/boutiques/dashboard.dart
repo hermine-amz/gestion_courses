@@ -71,10 +71,6 @@ class _Screen {
   static bool isTablet(BuildContext ctx) =>
       MediaQuery.of(ctx).size.width >= 600 &&
       MediaQuery.of(ctx).size.width < 1024;
-  static bool isDesktop(BuildContext ctx) =>
-      MediaQuery.of(ctx).size.width >= 1024;
-  static double width(BuildContext ctx) => MediaQuery.of(ctx).size.width;
-  static double height(BuildContext ctx) => MediaQuery.of(ctx).size.height;
 }
 
 // ============================================================
@@ -116,10 +112,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
     {'value': 'accessories', 'label': 'Accessoires', 'color': Color(0xFFF39C12)},
     {'value': 'electronics', 'label': 'Électronique', 'color': Color(0xFF3498DB)},
     {'value': 'food', 'label': 'Aliments', 'color': Color(0xFF9B59B6)},
-  ];
-
-  final List<String> _orderStatuses = [
-    'En attente', 'Confirmée', 'En préparation', 'Expédiée', 'Livrée', 'Annulée'
   ];
 
   @override

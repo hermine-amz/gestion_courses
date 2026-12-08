@@ -4,7 +4,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'dart:async'; // Ajout de l'import pour TimeoutException
+import 'dart:async'; // TimeoutException
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'package:gestion_courses/constants/app_colors.dart';
 
 class MapScreen extends StatefulWidget {
@@ -17,10 +19,19 @@ class MapScreen extends StatefulWidget {
 class _MapScreenState extends State<MapScreen> {
   late final FM.MapController _mapController;
   List<FM.Marker> _fmMarkers = [];
-  LatLng _userLocation = LatLng(48.8566, 2.3522);
+  // Position par défaut : Cotonou, tant que la géolocalisation n'a pas répondu
+  LatLng _userLocation = const LatLng(6.3703, 2.3912);
+  bool _hasRealLocation = false;
   List<Map<String, dynamic>> _shops = [];
   bool _isLoadingShops = true;
   bool _isLoadingLocation = true;
+
+  // Itinéraire calculé dans l'application (service OSRM)
+  Map<String, dynamic>? _routeShop;
+  List<LatLng> _routePoints = [];
+  double? _routeDistanceM;
+  double? _routeDurationS;
+  bool _isLoadingRoute = false;
 
   @override
   void initState() {
@@ -83,8 +94,11 @@ class _MapScreenState extends State<MapScreen> {
         if (mounted) {
           setState(() {
             _userLocation = LatLng(position.latitude, position.longitude);
+            _hasRealLocation = true;
             _isLoadingLocation = false;
           });
+          _updateDistances();
+          _addMarkersToMap();
           
           WidgetsBinding.instance.addPostFrameCallback((_) {
             try {
@@ -136,7 +150,8 @@ class _MapScreenState extends State<MapScreen> {
           _shops = boutiques;
           _isLoadingShops = false;
         });
-        
+
+        _updateDistances();
         _addMarkersToMap();
       }
     } on TimeoutException catch (_) { // Correction: TimeoutException est maintenant disponible
@@ -157,9 +172,125 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
-  void _addMarkersToMap() {
+  // Distance à vol d'oiseau entre l'utilisateur et chaque boutique, puis tri par proximité
+  void _updateDistances() {
     if (_shops.isEmpty) return;
+    for (final shop in _shops) {
+      shop['distance'] = Geolocator.distanceBetween(
+        _userLocation.latitude,
+        _userLocation.longitude,
+        shop['latitude'],
+        shop['longitude'],
+      );
+    }
+    _shops.sort(
+        (a, b) => (a['distance'] as num).compareTo(b['distance'] as num));
+    if (mounted) setState(() {});
+  }
 
+  static String _formatDistance(num? metres) {
+    if (metres == null) return '—';
+    if (metres < 1000) return '${metres.round()} m';
+    return '${(metres / 1000).toStringAsFixed(metres < 10000 ? 1 : 0)} km';
+  }
+
+  static String _formatDuration(num seconds) {
+    final minutes = (seconds / 60).round();
+    if (minutes < 60) return '$minutes min';
+    return '${minutes ~/ 60} h ${(minutes % 60).toString().padLeft(2, '0')}';
+  }
+
+  // Calcule l'itinéraire routier vers la boutique et le trace sur la carte
+  Future<void> _showRoute(Map<String, dynamic> shop) async {
+    setState(() {
+      _isLoadingRoute = true;
+      _routeShop = shop;
+      _routePoints = [];
+      _routeDistanceM = null;
+      _routeDurationS = null;
+    });
+    _addMarkersToMap();
+
+    final destination = LatLng(shop['latitude'], shop['longitude']);
+    final uri = Uri.parse(
+      'https://router.project-osrm.org/route/v1/driving/'
+      '${_userLocation.longitude},${_userLocation.latitude};'
+      '${destination.longitude},${destination.latitude}'
+      '?overview=full&geometries=geojson',
+    );
+
+    try {
+      final response =
+          await http.get(uri).timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) {
+        throw Exception('statut ${response.statusCode}');
+      }
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final routes = data['routes'] as List<dynamic>?;
+      if (routes == null || routes.isEmpty) {
+        throw Exception('aucun itinéraire');
+      }
+      final route = routes.first as Map<String, dynamic>;
+      final coords = (route['geometry']['coordinates'] as List<dynamic>)
+          .map((c) => LatLng(
+              (c[1] as num).toDouble(), (c[0] as num).toDouble()))
+          .toList();
+
+      if (!mounted) return;
+      setState(() {
+        _routePoints = coords;
+        _routeDistanceM = (route['distance'] as num).toDouble();
+        _routeDurationS = (route['duration'] as num).toDouble();
+        _isLoadingRoute = false;
+      });
+    } catch (e) {
+      // Sans réseau ou service indisponible : trajet en ligne droite
+      if (!mounted) return;
+      setState(() {
+        _routePoints = [_userLocation, destination];
+        _routeDistanceM = (shop['distance'] as num?)?.toDouble();
+        _routeDurationS = null;
+        _isLoadingRoute = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              "Itinéraire routier indisponible : trajet affiché à vol d'oiseau."),
+        ),
+      );
+    }
+    _fitRoute();
+  }
+
+  void _fitRoute() {
+    if (_routePoints.length < 2) return;
+    try {
+      _mapController.fitCamera(
+        FM.CameraFit.coordinates(
+          coordinates: _routePoints,
+          padding: const EdgeInsets.fromLTRB(40, 140, 40, 120),
+        ),
+      );
+    } catch (_) {}
+  }
+
+  void _clearRoute() {
+    setState(() {
+      _routeShop = null;
+      _routePoints = [];
+      _routeDistanceM = null;
+      _routeDurationS = null;
+    });
+    _addMarkersToMap();
+  }
+
+  void _recenterOnUser() {
+    try {
+      _mapController.move(_userLocation, 14);
+    } catch (_) {}
+  }
+
+  void _addMarkersToMap() {
     final markers = <FM.Marker>[];
 
     // Marker pour la localisation de l'utilisateur
@@ -183,20 +314,21 @@ class _MapScreenState extends State<MapScreen> {
       ),
     );
 
-    // Markers pour chaque boutique
+    // Markers pour chaque boutique (celle de l'itinéraire en couleur de l'app)
     for (var shop in _shops) {
       final point = LatLng(shop['latitude'], shop['longitude']);
+      final isRouteTarget = _routeShop?['id'] == shop['id'];
       markers.add(
         FM.Marker(
-          width: 40,
-          height: 40,
+          width: isRouteTarget ? 48 : 40,
+          height: isRouteTarget ? 48 : 40,
           point: point,
           child: GestureDetector(
             onTap: () => _showShopDetails(shop),
-            child: const Icon(
+            child: Icon(
               Icons.location_on,
-              color: Colors.red,
-              size: 36,
+              color: isRouteTarget ? AppColors.tropicalTeal : Colors.red,
+              size: isRouteTarget ? 44 : 36,
             ),
           ),
         ),
@@ -245,6 +377,16 @@ class _MapScreenState extends State<MapScreen> {
                             const SizedBox(width: 4),
                             Text(
                               '${shop['rating']}/5',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            const Icon(Icons.near_me,
+                                size: 16, color: AppColors.tropicalTeal),
+                            const SizedBox(width: 4),
+                            Text(
+                              "${_formatDistance(shop['distance'] as num?)} à vol d'oiseau",
                               style: const TextStyle(
                                 fontWeight: FontWeight.w600,
                               ),
@@ -343,7 +485,10 @@ class _MapScreenState extends State<MapScreen> {
                 children: [
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () => _openInGoogleMaps(shop),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _showRoute(shop);
+                      },
                       icon: const Icon(Icons.directions),
                       label: const Text('Itinéraire'),
                       style: ElevatedButton.styleFrom(
@@ -374,6 +519,14 @@ class _MapScreenState extends State<MapScreen> {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 8),
+              Center(
+                child: TextButton.icon(
+                  onPressed: () => _openInGoogleMaps(shop),
+                  icon: const Icon(Icons.open_in_new, size: 18),
+                  label: const Text('Ouvrir dans Google Maps (navigation guidée)'),
+                ),
               ),
             ],
           ),
@@ -475,8 +628,45 @@ class _MapScreenState extends State<MapScreen> {
                       subdomains: const ['a', 'b', 'c'],
                       userAgentPackageName: 'com.example.app',
                     ),
+                    if (_routePoints.length >= 2)
+                      FM.PolylineLayer(
+                        polylines: [
+                          FM.Polyline(
+                            points: _routePoints,
+                            strokeWidth: 5,
+                            color: AppColors.tropicalTeal,
+                            borderStrokeWidth: 2,
+                            borderColor: Colors.white,
+                          ),
+                        ],
+                      ),
                     FM.MarkerLayer(markers: _fmMarkers),
                   ],
+                ),
+
+                // Bandeau de l'itinéraire en cours
+                if (_routeShop != null)
+                  Positioned(
+                    top: 12,
+                    left: 12,
+                    right: 12,
+                    child: _buildRouteBanner(),
+                  ),
+
+                // Recentrer sur ma position
+                Positioned(
+                  right: 20,
+                  bottom: 90,
+                  child: FloatingActionButton.small(
+                    heroTag: 'recentrer',
+                    onPressed: _recenterOnUser,
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.tropicalTeal,
+                    tooltip: 'Ma position',
+                    child: Icon(_hasRealLocation
+                        ? Icons.my_location
+                        : Icons.location_searching),
+                  ),
                 ),
 
                 // Bouton liste des boutiques en bas
@@ -537,6 +727,66 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  Widget _buildRouteBanner() {
+    final shop = _routeShop!;
+    return Material(
+      elevation: 6,
+      borderRadius: BorderRadius.circular(14),
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        child: Row(
+          children: [
+            const Icon(Icons.directions_car, color: AppColors.tropicalTeal),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _isLoadingRoute
+                  ? const Text('Calcul de l\'itinéraire…')
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          shop['name'],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          _routeDurationS != null
+                              ? '${_formatDistance(_routeDistanceM)} · ${_formatDuration(_routeDurationS!)} en voiture'
+                              : "${_formatDistance(_routeDistanceM)} à vol d'oiseau",
+                          style: const TextStyle(color: Colors.grey),
+                        ),
+                      ],
+                    ),
+            ),
+            if (_isLoadingRoute)
+              const Padding(
+                padding: EdgeInsets.all(8),
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            IconButton(
+              tooltip: 'Ouvrir dans Google Maps',
+              onPressed: () => _openInGoogleMaps(shop),
+              icon: const Icon(Icons.open_in_new,
+                  color: AppColors.tropicalTeal),
+            ),
+            IconButton(
+              tooltip: 'Fermer l\'itinéraire',
+              onPressed: _clearRoute,
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showShopsList() {
     showModalBottomSheet(
       context: context,
@@ -568,7 +818,7 @@ class _MapScreenState extends State<MapScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Text(
-                  'Boutiques Disponibles',
+                  'Boutiques, de la plus proche à la plus loin',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
@@ -605,13 +855,26 @@ class _MapScreenState extends State<MapScreen> {
                             ),
                           ],
                         ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
+                        trailing: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Icon(Icons.star,
-                                size: 16, color: Colors.amber),
-                            const SizedBox(width: 4),
-                            Text('${shop['rating']}'),
+                            Text(
+                              _formatDistance(shop['distance'] as num?),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.tropicalTeal,
+                              ),
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.star,
+                                    size: 14, color: Colors.amber),
+                                const SizedBox(width: 2),
+                                Text('${shop['rating']}'),
+                              ],
+                            ),
                           ],
                         ),
                         onTap: () {

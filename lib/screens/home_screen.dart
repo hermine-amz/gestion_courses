@@ -13,6 +13,7 @@ import 'package:gestion_courses/screens/map_screen.dart';
 // Pages importées pour les onglets
 import 'package:gestion_courses/pages/course_list_screen.dart';
 import 'package:gestion_courses/gestion_portefeuille/screens/wallet_screen.dart';
+import 'package:gestion_courses/gestion_portefeuille/screens/recharge_wallet_screen.dart';
 import 'package:gestion_courses/gestion_boutiques/pages/boutiques.dart';
 import 'package:gestion_courses/gestion_boutiques/pages/boutique_detail.dart';
 import 'package:gestion_courses/gestion_boutiques/boutiques/formulaire_inscription.dart';
@@ -1239,8 +1240,21 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           const SizedBox(height: 30),
           ElevatedButton(
-            onPressed: () {
-              // TODO: Implémenter l'ajout de fonds
+            onPressed: () async {
+              // Connecté : écran de recharge ; sinon il faut d'abord se connecter.
+              final connecte = FirebaseAuth.instance.currentUser != null;
+              final recharge = await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => connecte
+                      ? const RechargeWalletScreen()
+                      : const LoginScreen(),
+                ),
+              );
+              if (recharge == true && context.mounted) {
+                await Provider.of<AuthService>(context, listen: false)
+                    .refreshWalletBalance();
+              }
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.amber,
